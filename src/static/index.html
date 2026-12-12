@@ -378,7 +378,23 @@
       <div id="planning-content" class="hidden space-y-5">
         <div id="notes-banner" class="hidden no-print p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm font-medium"></div>
 
-        <!-- Feuille des 8 segments : cartes mobiles (< md) + tableau desktop/impression (md+) -->
+        <!-- Sélecteur de visualisation -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-1.5 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Type de visualisation du planning">
+          <button type="button" role="tab" data-planning-view="table"
+            class="flex-1 min-h-[42px] whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition">
+            Tableau des rotations
+          </button>
+          <button type="button" role="tab" data-planning-view="court"
+            class="flex-1 min-h-[42px] whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+            Aperçu terrain
+          </button>
+          <button type="button" role="tab" data-planning-view="timeline"
+            class="flex-1 min-h-[42px] whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition">
+            Frise par joueur
+          </button>
+        </div>
+
+        <!-- Vue 1 : Feuille des 8 segments : cartes mobiles (< md) + tableau desktop/impression (md+) -->
         <div id="view-table" class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap bg-slate-50">
             <h2 class="text-base font-extrabold text-slate-900">Feuille des rotations</h2>
@@ -405,6 +421,140 @@
               </thead>
               <tbody id="segments-tbody"></tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Vue 2 : Aperçu terrain & changements (P1 Départ + 7 transitions) -->
+        <div id="view-court" class="hidden space-y-4">
+          <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Choisir une rotation du match
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-court-prev" type="button"
+                  class="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-35 transition">
+                  ← Précédent
+                </button>
+                <button id="btn-court-next" type="button"
+                  class="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-35 transition">
+                  Suivant →
+                </button>
+              </div>
+            </div>
+            <div id="court-transition-steps" class="flex gap-1.5 overflow-x-auto pb-0.5"></div>
+          </div>
+
+          <!-- Annonce coach prête à dire aux enfants -->
+          <div class="print-card rounded-2xl border border-orange-200 bg-orange-50/80 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-orange-600 text-white">
+                  Annonce coach
+                </span>
+                <span id="court-transition-badge" class="text-xs font-bold text-slate-600"></span>
+              </div>
+              <p id="court-coach-phrase" class="text-sm sm:text-base font-extrabold text-slate-900"></p>
+            </div>
+            <div id="court-transition-count" class="shrink-0 text-xs font-extrabold px-3 py-1.5 rounded-xl border border-orange-200 bg-white text-slate-900 self-start sm:self-center"></div>
+          </div>
+
+          <!-- Grille : Entrées/Changements + Mini-terrain SVG -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+            <div class="xl:col-span-6 space-y-4">
+              <div class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <h2 id="court-swaps-title" class="text-sm font-extrabold text-slate-900">Changements à effectuer</h2>
+                  <span id="court-swaps-subtitle" class="text-xs text-slate-500">Paires directes</span>
+                </div>
+                <div id="court-swap-pairs" class="space-y-2"></div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Restent sur le terrain</span>
+                    <span id="court-stay-court-count" class="text-xs font-bold text-slate-500"></span>
+                  </div>
+                  <div id="court-stay-court-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+                <div class="print-card bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span id="court-stay-bench-title" class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Restent au banc</span>
+                    <span id="court-stay-bench-count" class="text-xs font-bold text-slate-500"></span>
+                  </div>
+                  <div id="court-stay-bench-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="print-card xl:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-extrabold text-slate-900">Schéma terrain → banc</h2>
+                <span id="court-period-label" class="text-xs font-bold text-slate-500"></span>
+              </div>
+              <div id="court-svg-container" class="w-full"></div>
+              <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs text-slate-500 font-medium">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>Entre / Débute</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-800"></span>Reste sur terrain</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-600"></span>Sort au banc</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vue 3 : Frise visuelle par joueur (proportions 2:1 + fusion P5/P6) -->
+        <div id="view-timeline" class="hidden print-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">Frise visuelle par joueur (30 min)</h2>
+              <p class="text-xs text-slate-500">Visualisez en un coup d'œil les temps sur le terrain et les passages au banc.</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-slate-600 font-medium shrink-0 flex-wrap">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-600"></span>Majeur</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-600"></span>Confirmé</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500"></span>Débutant</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border border-slate-300 bench-pattern"></span>Banc</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full table-fixed border-collapse min-w-[660px]">
+              <colgroup>
+                <col style="width: 20%;" />
+                <col style="width: 11%;" />
+                <col style="width: 11%;" />
+                <col style="width: 11%;" />
+                <col style="width: 11%;" />
+                <col style="width: 5.5%;" />
+                <col style="width: 5.5%;" />
+                <col style="width: 5.5%;" />
+                <col style="width: 5.5%;" />
+                <col style="width: 14%;" />
+              </colgroup>
+              <thead>
+                <tr class="border-b border-slate-200 text-[11px] text-slate-500">
+                  <th class="py-2 pr-2 text-left font-bold uppercase tracking-wider">Joueur</th>
+                  <th class="py-2 px-1 text-center font-bold">P1<br><span class="font-normal">5'</span></th>
+                  <th class="py-2 px-1 text-center font-bold">P2<br><span class="font-normal">5'</span></th>
+                  <th class="py-2 px-1 text-center font-bold">P3<br><span class="font-normal">5'</span></th>
+                  <th class="py-2 px-1 text-center font-bold border-r border-slate-200">P4<br><span class="font-normal">5'</span></th>
+                  <th class="py-2 px-0.5 text-center font-bold">P5a<br><span class="font-normal">2'30</span></th>
+                  <th class="py-2 px-0.5 text-center font-bold text-orange-600 border-r border-slate-200" title="Changement à 2 min 30">P5b<br><span class="font-normal">⚡</span></th>
+                  <th class="py-2 px-0.5 text-center font-bold">P6a<br><span class="font-normal">2'30</span></th>
+                  <th class="py-2 px-0.5 text-center font-bold text-orange-600" title="Changement à 2 min 30">P6b<br><span class="font-normal">⚡</span></th>
+                  <th class="py-2 pl-2 text-right font-bold uppercase tracking-wider">Total</th>
+                </tr>
+              </thead>
+              <tbody id="timeline-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="no-print pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Astuce : cliquez sur un joueur pour isoler ses entrées (▸) et passages au banc.</span>
+            <button id="btn-clear-timeline-focus" type="button" class="hidden font-bold text-orange-600 hover:underline">
+              Tout afficher
+            </button>
           </div>
         </div>
 

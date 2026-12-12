@@ -25,6 +25,8 @@
   let editingPlayerId = null;
   let draggingPlayerId = null;
   let draggingPlayerLevel = null;
+  let activeCourtTransitionIdx = 0;
+  let focusedTimelinePlayerId = null;
   let halfAlertVisible = false;
   let toastTimeout = null;
   let configFormMode = null; // "save-as" | "rename" | null
@@ -107,6 +109,31 @@
     notesBanner: document.getElementById("notes-banner"),
     planningEmpty: document.getElementById("planning-empty"),
     planningContent: document.getElementById("planning-content"),
+    planningViewButtons: document.querySelectorAll("[data-planning-view]"),
+    viewTable: document.getElementById("view-table"),
+    viewCourt: document.getElementById("view-court"),
+    viewTimeline: document.getElementById("view-timeline"),
+
+    btnCourtPrev: document.getElementById("btn-court-prev"),
+    btnCourtNext: document.getElementById("btn-court-next"),
+    courtTransitionSteps: document.getElementById("court-transition-steps"),
+    courtTransitionBadge: document.getElementById("court-transition-badge"),
+    courtCoachPhrase: document.getElementById("court-coach-phrase"),
+    courtTransitionCount: document.getElementById("court-transition-count"),
+    courtSwapsTitle: document.getElementById("court-swaps-title"),
+    courtSwapsSubtitle: document.getElementById("court-swaps-subtitle"),
+    courtSwapPairs: document.getElementById("court-swap-pairs"),
+    courtStayCourtCount: document.getElementById("court-stay-court-count"),
+    courtStayCourtList: document.getElementById("court-stay-court-list"),
+    courtStayBenchTitle: document.getElementById("court-stay-bench-title"),
+    courtStayBenchCount: document.getElementById("court-stay-bench-count"),
+    courtStayBenchList: document.getElementById("court-stay-bench-list"),
+    courtPeriodLabel: document.getElementById("court-period-label"),
+    courtSvgContainer: document.getElementById("court-svg-container"),
+
+    timelineTbody: document.getElementById("timeline-tbody"),
+    btnClearTimelineFocus: document.getElementById("btn-clear-timeline-focus"),
+
     segmentsTbody: document.getElementById("segments-tbody"),
     segmentsCards: document.getElementById("segments-cards"),
     summaryContainer: document.getElementById("summary-container"),
@@ -641,7 +668,356 @@
       })
       .join("");
 
+    renderPlanningViewTabs();
+    renderCourtView(plan);
+    renderTimelineView(plan);
     renderLiveHeader();
+  }
+
+  function renderPlanningViewTabs() {
+    const currentView = workspace().prefs.planningView || "table";
+    els.planningViewButtons.forEach((btn) => {
+      const active = btn.dataset.planningView === currentView;
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.className = active
+        ? "flex-1 min-h-[42px] whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white shadow-sm transition"
+        : "flex-1 min-h-[42px] whitespace-nowrap py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 transition";
+    });
+    els.viewTable.classList.toggle("hidden", currentView !== "table");
+    els.viewCourt.classList.toggle("hidden", currentView !== "court");
+    els.viewTimeline.classList.toggle("hidden", currentView !== "timeline");
+  }
+
+  function buildCourtSvg(toSeg, enteringIds, leavingIds, isKickoff = false) {
+    const courtPlayers = toSeg.on_court;
+    const benchPlayers = toSeg.bench;
+
+    const courtPositions = [
+      { x: 95, y: 74 },
+      { x: 245, y: 74 },
+      { x: 95, y: 154 },
+      { x: 245, y: 154 },
+    ];
+
+    const courtNodes = courtPlayers
+      .map((p, i) => {
+        const pos = courtPositions[i] || { x: 170, y: 114 };
+        const isNew = enteringIds.has(p.id);
+        const fill = isNew ? "#059669" : "#1e293b";
+        const badge = isKickoff ? "DÉBUTE ↗" : isNew ? "ENTRE ↗" : "RESTE";
+        const shortNum = p.number ? `#${escapeHtml(p.number)}` : escapeHtml(p.name.slice(0, 2).toUpperCase());
+        const shortName = escapeHtml(p.name.length > 9 ? `${p.name.slice(0, 8)}…` : p.name);
+        return `
+          <g transform="translate(${pos.x}, ${pos.y})">
+            <rect x="-56" y="-26" width="112" height="52" rx="12"
+                  fill="#ffffff" stroke="${fill}" stroke-width="${isNew ? 2.5 : 1.5}" />
+            <circle cx="-35" cy="0" r="14" fill="${fill}" />
+            <text x="-35" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">${shortNum}</text>
+            <text x="-15" y="-3" text-anchor="start" font-size="12" font-weight="800" fill="#0f172a">${shortName}</text>
+            <text x="-15" y="13" text-anchor="start" font-size="10.5" font-weight="700" fill="${fill}">${badge}</text>
+          </g>
+        `;
+      })
+      .join("");
+
+    const benchCount = benchPlayers.length;
+    const benchWidth = benchCount >= 4 ? 78 : 96;
+    const benchNodes = benchPlayers
+      .map((p, i) => {
+        const x = benchCount >= 4
+          ? (340 / benchCount) * (i + 0.5)
+          : (340 / (benchCount + 1)) * (i + 1);
+        const isLeaving = leavingIds.has(p.id);
+        const stroke = isLeaving ? "#dc2626" : "#cbd5e1";
+        const statusTxt = isLeaving ? "SORT ↘" : "BANC";
+        const statusCol = isLeaving ? "#dc2626" : "#64748b";
+        const numPrefix = p.number ? `#${escapeHtml(p.number)} ` : "";
+        const maxLen = benchCount >= 4 ? 7 : 9;
+        const shortName = escapeHtml(p.name.length > maxLen ? `${p.name.slice(0, maxLen - 1)}…` : p.name);
+        return `
+          <g transform="translate(${x}, 250)">
+            <rect x="${-benchWidth / 2}" y="-22" width="${benchWidth}" height="44" rx="10"
+                  fill="#ffffff" stroke="${stroke}" stroke-width="${isLeaving ? 2 : 1}" />
+            <text x="0" y="-3" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a">${numPrefix}${shortName}</text>
+            <text x="0" y="13" text-anchor="middle" font-size="10.5" font-weight="700" fill="${statusCol}">${statusTxt}</text>
+          </g>
+        `;
+      })
+      .join("");
+
+    return `
+      <svg viewBox="0 0 340 292" class="w-full h-auto block" role="img" aria-label="Schéma terrain et banc">
+        <rect x="8" y="8" width="324" height="196" rx="16" fill="#fff7ed" stroke="#fed7aa" stroke-width="1.5" />
+        <path d="M 110 8 L 110 66 Q 170 96 230 66 L 230 8" fill="none" stroke="#fdba74" stroke-width="1.2" stroke-dasharray="4 3" />
+        <circle cx="170" cy="204" r="28" fill="none" stroke="#fdba74" stroke-width="1.2" />
+        <text x="170" y="26" text-anchor="middle" font-size="11" font-weight="800" fill="#9a3412">TERRAIN (4 JOUEURS)</text>
+        ${courtNodes}
+        <text x="170" y="220" text-anchor="middle" font-size="11" font-weight="800" fill="#64748b">BANC (${benchCount})</text>
+        ${benchNodes}
+      </svg>
+    `;
+  }
+
+  function renderCourtView(plan) {
+    if (!plan || !plan.segments || plan.segments.length < 2) return;
+    const maxIdx = plan.segments.length - 1;
+    activeCourtTransitionIdx = Math.min(Math.max(0, activeCourtTransitionIdx), maxIdx);
+
+    els.courtTransitionSteps.innerHTML = plan.segments
+      .map((seg, idx) => {
+        const isCurrent = idx === activeCourtTransitionIdx;
+        const btnClass = isCurrent
+          ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100";
+        if (idx === 0) {
+          return `
+            <button type="button" data-court-step="0"
+              class="whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition ${btnClass}">
+              🏀 P1 (Départ)
+            </button>
+          `;
+        }
+        const prev = plan.segments[idx - 1];
+        const isMid = seg.id === "P5b" || seg.id === "P6b";
+        const zap = isMid ? "⚡ " : "";
+        return `
+          <button type="button" data-court-step="${idx}"
+            class="whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition ${btnClass}">
+            ${zap}${escapeHtml(prev.id)} → ${escapeHtml(seg.id)}
+          </button>
+        `;
+      })
+      .join("");
+
+    const isKickoff = activeCourtTransitionIdx === 0;
+    const toSeg = plan.segments[activeCourtTransitionIdx];
+    els.courtPeriodLabel.textContent = toSeg.label;
+
+    if (isKickoff) {
+      const starters = toSeg.on_court;
+      const benchStart = toSeg.bench;
+
+      els.courtTransitionBadge.textContent = "Coup d'envoi — 4 de départ";
+      els.courtTransitionCount.textContent = `${starters.length} entrées • ${benchStart.length} au banc`;
+      const namesTxt = starters
+        .map((p) => (p.number ? `${p.name} (#${p.number})` : p.name))
+        .join(", ");
+      els.courtCoachPhrase.textContent = `« Coup d'envoi (P1) : sur le terrain ${namesTxt} ! »`;
+
+      els.courtSwapsTitle.textContent = "Entrées au coup d'envoi (P1)";
+      els.courtSwapsSubtitle.textContent = "4 titulaires";
+      els.courtSwapPairs.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${starters
+            .map((p) => {
+              const num = p.number ? `#${escapeHtml(p.number)}` : "IN";
+              return `
+                <div class="flex items-center gap-2.5 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70">
+                  <span class="w-8 h-8 rounded-lg bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0">${num}</span>
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${escapeHtml(p.name)}</div>
+                    <div class="text-[11px] font-bold text-emerald-700">↗ ENTRE (${escapeHtml(p.level)})</div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `;
+
+      els.courtStayCourtCount.textContent = "0";
+      els.courtStayCourtList.innerHTML =
+        '<span class="text-xs text-slate-400">Début du match</span>';
+
+      els.courtStayBenchTitle.textContent = "Restent au banc (P1)";
+      els.courtStayBenchCount.textContent = `${benchStart.length}`;
+      els.courtStayBenchList.innerHTML =
+        benchStart.length > 0
+          ? benchStart.map((p) => renderPlayerChip(p, true)).join(" ")
+          : '<span class="text-xs text-slate-400">Personne</span>';
+
+      els.courtSvgContainer.innerHTML = buildCourtSvg(
+        toSeg,
+        new Set(starters.map((p) => p.id)),
+        new Set(),
+        true
+      );
+    } else {
+      const fromSeg = plan.segments[activeCourtTransitionIdx - 1];
+      const fromIds = new Set(fromSeg.on_court.map((p) => p.id));
+      const toIds = new Set(toSeg.on_court.map((p) => p.id));
+
+      const entering = toSeg.on_court.filter((p) => !fromIds.has(p.id));
+      const leaving = fromSeg.on_court.filter((p) => !toIds.has(p.id));
+      const stayCourt = toSeg.on_court.filter((p) => fromIds.has(p.id));
+      const stayBench = toSeg.bench.filter((p) => !fromIds.has(p.id));
+
+      const isMidPeriod = toSeg.id === "P5b" || toSeg.id === "P6b";
+      els.courtTransitionBadge.textContent = isMidPeriod
+        ? "Changement à la mi-période (2 min 30)"
+        : "Changement entre deux périodes";
+      els.courtTransitionCount.textContent =
+        entering.length === 0
+          ? "Aucun changement"
+          : `${entering.length} changement${entering.length > 1 ? "s" : ""}`;
+
+      if (entering.length === 0) {
+        els.courtCoachPhrase.textContent = "« On garde exactement le même quatuor sur le terrain ! »";
+      } else {
+        const pairsTxt = entering.map((pIn, idx) => {
+          const pOut = leaving[idx];
+          const inTxt = pIn.number ? `${pIn.name} (#${pIn.number})` : pIn.name;
+          const outTxt = pOut ? (pOut.number ? `${pOut.name} (#${pOut.number})` : pOut.name) : "";
+          return `${inTxt} à la place de ${outTxt}`;
+        });
+        const prefix = isMidPeriod ? "À 2'30, changement à la table : " : `Pour ${toSeg.id}, on change : `;
+        els.courtCoachPhrase.textContent = `« ${prefix}${pairsTxt.join(" ; ")} ! »`;
+      }
+
+      els.courtSwapsTitle.textContent = "Changements à effectuer";
+      els.courtSwapsSubtitle.textContent = "Paires directes";
+      if (entering.length === 0) {
+        els.courtSwapPairs.innerHTML =
+          '<p class="text-xs text-slate-500 py-1">Aucun remplacement sur cette transition.</p>';
+      } else {
+        els.courtSwapPairs.innerHTML = entering
+          .map((pIn, idx) => {
+            const pOut = leaving[idx];
+            const inNum = pIn.number ? `#${escapeHtml(pIn.number)}` : "IN";
+            const outNum = pOut && pOut.number ? `#${escapeHtml(pOut.number)}` : "OUT";
+            return `
+              <div class="grid grid-cols-11 items-center gap-1.5 p-2 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div class="col-span-5 flex items-center gap-2 min-w-0 p-2 rounded-lg border border-emerald-200 bg-emerald-50/70">
+                  <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0">${inNum}</span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(pIn.name)}</div>
+                    <div class="text-[11px] font-bold text-emerald-700">↗ ENTRE</div>
+                  </div>
+                </div>
+                <div class="col-span-1 text-center font-extrabold text-slate-400">⇄</div>
+                <div class="col-span-5 flex items-center gap-2 min-w-0 p-2 rounded-lg border border-red-200 bg-red-50/70">
+                  <span class="w-7 h-7 rounded-lg bg-red-600 text-white text-xs font-extrabold inline-flex items-center justify-center shrink-0">${outNum}</span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-slate-900 truncate">${pOut ? escapeHtml(pOut.name) : ""}</div>
+                    <div class="text-[11px] font-bold text-red-700">↘ SORT</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      els.courtStayCourtCount.textContent = `${stayCourt.length}`;
+      els.courtStayCourtList.innerHTML =
+        stayCourt.length > 0
+          ? stayCourt.map((p) => renderPlayerChip(p, true)).join(" ")
+          : '<span class="text-xs text-slate-400">Aucun</span>';
+
+      els.courtStayBenchTitle.textContent = "Restent au banc";
+      els.courtStayBenchCount.textContent = `${stayBench.length}`;
+      els.courtStayBenchList.innerHTML =
+        stayBench.length > 0
+          ? stayBench.map((p) => renderPlayerChip(p, true)).join(" ")
+          : '<span class="text-xs text-slate-400">Personne</span>';
+
+      els.courtSvgContainer.innerHTML = buildCourtSvg(
+        toSeg,
+        new Set(entering.map((p) => p.id)),
+        new Set(leaving.map((p) => p.id)),
+        false
+      );
+    }
+
+    els.btnCourtPrev.disabled = activeCourtTransitionIdx === 0;
+    els.btnCourtNext.disabled = activeCourtTransitionIdx >= maxIdx;
+  }
+
+  function renderTimelineView(plan) {
+    if (!plan || !plan.summary) return;
+    const activeSegIdx = workspace().liveState.activeSegmentIndex || 0;
+
+    els.timelineTbody.innerHTML = plan.summary
+      .map((player) => {
+        const isDimmed = focusedTimelinePlayerId && focusedTimelinePlayerId !== player.id;
+        const barColor = LEVEL_DOT_CLASSES[player.level] || "bg-slate-700";
+        const numTxt = player.number ? `#${escapeHtml(player.number)} ` : "";
+        const playsAt = (segIdx) =>
+          plan.segments[segIdx].on_court.some((p) => p.id === player.id);
+
+        const cellsParts = [];
+        for (let idx = 0; idx < plan.segments.length; idx++) {
+          const seg = plan.segments[idx];
+          const playing = playsAt(idx);
+          const prevPlaying = idx > 0 ? playsAt(idx - 1) : false;
+
+          // Fusionne P5a+P5b (idx 4+5) ou P6a+P6b (idx 6+7) en un seul bloc si le joueur joue toute la période
+          if ((idx === 4 || idx === 6) && playing && playsAt(idx + 1)) {
+            const nextSeg = plan.segments[idx + 1];
+            const periodName = idx === 4 ? "P5 (20' - 25')" : "P6 (25' - 30')";
+            const isActiveMerged = activeSegIdx === idx || activeSegIdx === idx + 1;
+            const activeRing = isActiveMerged ? "ring-2 ring-orange-400 ring-offset-1" : "";
+            const periodBorder = nextSeg.id === "P5b" ? "border-r border-slate-200" : "";
+            const justEntered = !prevPlaying;
+            cellsParts.push(`
+              <td colspan="2" class="py-1.5 px-1 ${periodBorder}">
+                <div class="h-8 rounded-lg ${barColor} ${activeRing} flex items-center justify-center text-xs font-extrabold text-white"
+                     title="${escapeHtml(player.name)} joue tout ${periodName}">
+                  ${justEntered ? "▸" : "●"}
+                </div>
+              </td>
+            `);
+            idx++;
+            continue;
+          }
+
+          const isActiveCol = idx === activeSegIdx;
+          const activeRing = isActiveCol ? "ring-2 ring-orange-400 ring-offset-1" : "";
+          const isHalfSeg = seg.weight === 1;
+          const cellPad = isHalfSeg ? "px-0.5" : "px-1";
+          const periodBorder = seg.id === "P4" || seg.id === "P5b" ? "border-r border-slate-200" : "";
+
+          if (playing) {
+            const justEntered = idx > 0 && !prevPlaying;
+            cellsParts.push(`
+              <td class="py-1.5 ${cellPad} ${periodBorder}">
+                <div class="h-8 rounded-lg ${barColor} ${activeRing} flex items-center justify-center text-xs font-extrabold text-white"
+                     title="${escapeHtml(player.name)} joue en ${escapeHtml(seg.label)}">
+                  ${justEntered ? "▸" : "●"}
+                </div>
+              </td>
+            `);
+          } else {
+            cellsParts.push(`
+              <td class="py-1.5 ${cellPad} ${periodBorder}">
+                <div class="h-8 rounded-lg border border-slate-200 bench-pattern ${activeRing} flex items-center justify-center text-xs text-slate-400"
+                     title="${escapeHtml(player.name)} au banc en ${escapeHtml(seg.label)}">
+                  —
+                </div>
+              </td>
+            `);
+          }
+        }
+
+        return `
+          <tr data-timeline-player="${escapeHtml(player.id)}"
+              class="border-b border-slate-200 cursor-pointer hover:bg-slate-50 transition ${isDimmed ? "opacity-30" : ""}">
+            <td class="py-2 pr-2 overflow-hidden">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${barColor}"></span>
+                <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${numTxt}${escapeHtml(player.name)}</span>
+              </div>
+            </td>
+            ${cellsParts.join("")}
+            <td class="py-2 pl-2 text-right whitespace-nowrap text-xs sm:text-sm font-extrabold text-slate-900">
+              ${escapeHtml(player.formatted_time)}
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    els.btnClearTimelineFocus.classList.toggle("hidden", !focusedTimelinePlayerId);
   }
 
   function generatePlan(useNewVariant = false, { explicitSeed = null, silent = false, switchTab = true } = {}) {
@@ -682,6 +1058,8 @@
 
       ws.plan = result;
       ws.liveState = { activeSegmentIndex: 0, completedSegments: [] };
+      activeCourtTransitionIdx = 0;
+      focusedTimelinePlayerId = null;
       halfAlertVisible = false;
       persist();
       renderPlanning();
@@ -714,6 +1092,7 @@
       for (let i = 0; i < idx; i++) completed.add(i);
       completed.delete(idx);
       ws.liveState.activeSegmentIndex = idx;
+      activeCourtTransitionIdx = idx;
       halfAlertVisible = false;
     }
 
@@ -1329,6 +1708,54 @@
   els.btnGenerate.addEventListener("click", () => generatePlan(false));
   els.btnVariant.addEventListener("click", () => generatePlan(true));
 
+  // Sélecteur de visualisation (Tableau / Aperçu terrain / Frise par joueur)
+  els.planningViewButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      workspace().prefs.planningView = btn.dataset.planningView;
+      persist();
+      renderPlanningViewTabs();
+    });
+  });
+
+  // Navigation dans la vue Aperçu terrain
+  els.courtTransitionSteps.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-court-step]");
+    const plan = workspace().plan;
+    if (!btn || !plan) return;
+    activeCourtTransitionIdx = Number(btn.dataset.courtStep);
+    renderCourtView(plan);
+  });
+
+  els.btnCourtPrev.addEventListener("click", () => {
+    const plan = workspace().plan;
+    if (!plan || activeCourtTransitionIdx <= 0) return;
+    activeCourtTransitionIdx--;
+    renderCourtView(plan);
+  });
+
+  els.btnCourtNext.addEventListener("click", () => {
+    const plan = workspace().plan;
+    if (!plan || activeCourtTransitionIdx >= plan.segments.length - 1) return;
+    activeCourtTransitionIdx++;
+    renderCourtView(plan);
+  });
+
+  // Focus joueur dans la vue Frise par joueur
+  els.timelineTbody.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-timeline-player]");
+    const plan = workspace().plan;
+    if (!row || !plan) return;
+    const id = row.dataset.timelinePlayer;
+    focusedTimelinePlayerId = focusedTimelinePlayerId === id ? null : id;
+    renderTimelineView(plan);
+  });
+
+  els.btnClearTimelineFocus.addEventListener("click", () => {
+    focusedTimelinePlayerId = null;
+    const plan = workspace().plan;
+    if (plan) renderTimelineView(plan);
+  });
+
   // Interaction Bord de terrain : tableau desktop + cartes mobiles
   els.segmentsTbody.addEventListener("click", handleSegmentInteraction);
   els.segmentsCards.addEventListener("click", handleSegmentInteraction);
@@ -1384,6 +1811,7 @@
     completed.delete(next);
     ws.liveState.activeSegmentIndex = next;
     ws.liveState.completedSegments = Array.from(completed);
+    activeCourtTransitionIdx = next;
     halfAlertVisible = false;
     window.BasketTimer.reset();
     persist();
