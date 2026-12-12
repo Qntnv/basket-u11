@@ -2,7 +2,7 @@
  * Service Worker léger pour le fonctionnement 100 % hors-ligne au gymnase
  * (compatible racine locale et sous-chemin GitHub Pages).
  */
-const CACHE_NAME = "basket-u11-rotations-v2";
+const CACHE_NAME = "basket-u11-rotations-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -49,7 +49,25 @@ self.addEventListener("fetch", (event) => {
 
   if (!isSameOrigin && !isTailwindCdn) return;
 
-  // Stratégie stale-while-revalidate : réponse rapide hors-ligne + mise à jour en arrière-plan
+  // Fichiers de l'app (même origine) : Network-First avec repli cache hors-ligne
+  // Évite de servir un couple index.html / app.js obsolète après un déploiement GitHub Pages
+  if (isSameOrigin) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        fetch(request)
+          .then((response) => {
+            if (response && response.ok) {
+              cache.put(request, response.clone()).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => cache.match(request))
+      )
+    );
+    return;
+  }
+
+  // CDN externe (Tailwind) : stale-while-revalidate
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(request).then((cached) => {
