@@ -1,0 +1,20 @@
+{
+  "name": "Rotations Basket U11 (4 contre 4)",
+  "short_name": "Rotations U11",
+  "description": "Générateur et suivi de rotations de match Basket U11 (4 contre 4), utilisable hors-ligne au gymnase.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
